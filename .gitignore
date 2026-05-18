@@ -1,0 +1,28 @@
+# Entorno virtual
+.venv/
+
+# Archivos de salida
+*.pdf
+*.png
+
+# Archivos de debug
+canva_dom_dump.html
+_canva_temp/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# IDEs
+.vscode/
+.idea/
+*.code-workspace
+
+# Claude Code
+.claude/
+
+# Windows
+Thumbs.db
+desktop.ini
