@@ -76,19 +76,21 @@ def get_base_url(url: str) -> str:
 # Captura de un slide (corre en su propio contexto de browser)
 # ---------------------------------------------------------------------------
 
+# CSS injection: persiste aunque Canva re-renderice componentes (React/Vue)
+_HIDE_CHROME_CSS = """
+    header             { display: none !important; }
+    .V5ZeDQ._8K36tA   { display: none !important; }
+"""
+
+# JS para elementos dinámicos que no podemos fijar con selectores estáticos
+# (overlays con z-index alto que varían por presentación)
 _HIDE_CHROME_JS = """
 () => {
     const hide = el => el && el.style.setProperty('display', 'none', 'important');
 
-    // Header superior (Share, Create with Canva, etc.)
-    hide(document.querySelector('header'));
-
-    // Barra de navegación inferior — subimos desde el slider hasta su contenedor draggable
+    // Barra de navegación inferior — desde el slider hasta su contenedor draggable
     const slider = document.querySelector('[role="slider"][aria-valuemax]');
     if (slider) hide(slider.closest('[draggable="false"]'));
-
-    // Contenedor inferior de controles (clases conocidas al momento del build)
-    hide(document.querySelector('.V5ZeDQ._8K36tA'));
 
     // Overlays de Canva con z-index alto (watermark, branding)
     for (const el of document.body.children) {
@@ -127,17 +129,23 @@ async def capture_one(
         except Exception:
             pass
 
-        # Espera inicial para que el slide renderice
-        await asyncio.sleep(1.0)
+        # Esperar a que las imágenes y assets terminen de cargar (networkidle).
+        # Timeout corto: si Canva sigue con requests de telemetría, no esperamos forever.
+        try:
+            await page.wait_for_load_state("networkidle", timeout=6_000)
+        except Exception:
+            pass
 
-        # 1) Ocultar chrome inmediatamente via JS
+        # 1) CSS injection — persiste aunque React/Vue re-renderice el componente
+        await page.add_style_tag(content=_HIDE_CHROME_CSS)
+
+        # 2) JS para overlays dinámicos (z-index alto) que no tienen clase fija
         await page.evaluate(_HIDE_CHROME_JS)
 
-        # 2) Mover el mouse a una esquina fuera del contenido
-        #    para que Canva registre inactividad y oculte overlays restantes
+        # 3) Mover el mouse fuera del área de contenido para simular inactividad
         await page.mouse.move(0, 0)
 
-        # 3) Espera para que desaparezcan animaciones/overlays que no ocultamos con JS
+        # 4) Espera final para animaciones de fade-out restantes
         await asyncio.sleep(slide_wait)
 
         png = await page.screenshot()
